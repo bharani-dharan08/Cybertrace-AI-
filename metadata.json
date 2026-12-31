@@ -1,0 +1,6 @@
+{
+  "name": "CYBERTRACE AI — Evidence-Driven Cybercrime Investigation Platform",
+  "description": "Synthetic-data cybercrime investigation workstation with SHA-256 evidence vaulting, bilingual Tamil/English summaries, entity extraction, Cytoscape relationship graphs, transaction flow reconstruction, contradiction checks, and citation-grounded reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

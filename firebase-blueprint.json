@@ -1,0 +1,292 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public non-PII officer profile inside CYBERTRACE AI.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["investigator", "analyst", "reviewer"] },
+        "badgeId": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "unitName": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "badgeId", "unitName", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document containing the officer's email address.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server/console managed admin marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["uid", "active"]
+    },
+    "InvestigationCase": {
+      "title": "InvestigationCase",
+      "description": "Top-level cybercrime investigation case record containing synthetic data only.",
+      "type": "object",
+      "properties": {
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseNumber": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9\\-/]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": {
+          "type": "string",
+          "enum": ["upi_phishing", "job_scam", "account_takeover", "investment_fraud", "sim_swap", "other"]
+        },
+        "status": { "type": "string", "enum": ["intake", "analyzing", "review", "closed"] },
+        "summaryEn": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "summaryTa": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "complaintLanguage": { "type": "string", "enum": ["en", "ta", "mixed"] },
+        "isDemo": { "type": "boolean" },
+        "evidenceCount": { "type": "number" },
+        "entityCount": { "type": "number" },
+        "missingEvidenceCount": { "type": "number" },
+        "contradictionCount": { "type": "number" },
+        "totalDisputedAmountInr": { "type": "number" },
+        "lastPipelineStage": { "type": "string", "enum": ["none", "extract", "normalize", "correlate", "verify", "report"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "caseId",
+        "ownerId",
+        "caseNumber",
+        "title",
+        "category",
+        "status",
+        "summaryEn",
+        "summaryTa",
+        "complaintLanguage",
+        "isDemo",
+        "evidenceCount",
+        "entityCount",
+        "missingEvidenceCount",
+        "contradictionCount",
+        "totalDisputedAmountInr",
+        "lastPipelineStage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EvidenceItem": {
+      "title": "EvidenceItem",
+      "description": "Evidence vault record with deterministic SHA-256 digest and metadata.",
+      "type": "object",
+      "properties": {
+        "evidenceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "sizeBytes": { "type": "number" },
+        "sha256Hash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "sourceType": { "type": "string", "enum": ["pasted_text", "txt_upload", "csv_upload", "pdf_upload", "bank_statement", "chat_log"] },
+        "integrityStatus": { "type": "string", "enum": ["verified", "pending", "mismatch"] },
+        "extractedText": { "type": "string", "minLength": 0, "maxLength": 12000 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventDate": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "evidenceId",
+        "caseId",
+        "ownerId",
+        "label",
+        "fileName",
+        "mimeType",
+        "sizeBytes",
+        "sha256Hash",
+        "sourceType",
+        "integrityStatus",
+        "extractedText",
+        "uploadedBy",
+        "eventDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExtractedEntity": {
+      "title": "ExtractedEntity",
+      "description": "Normalized forensic entity linked back to source evidence IDs.",
+      "type": "object",
+      "properties": {
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["phone", "email", "url", "transaction", "date", "amount", "account", "person_alias"] },
+        "rawValue": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "normalizedValue": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "sourceEvidenceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contextSnippet": { "type": "string", "minLength": 0, "maxLength": 260 },
+        "status": { "type": "string", "enum": ["verified", "extracted", "flagged"] },
+        "eventTimestamp": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "amountInr": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "entityId",
+        "caseId",
+        "ownerId",
+        "type",
+        "rawValue",
+        "normalizedValue",
+        "sourceEvidenceId",
+        "contextSnippet",
+        "status",
+        "eventTimestamp",
+        "amountInr",
+        "createdAt"
+      ]
+    },
+    "InvestigationFinding": {
+      "title": "InvestigationFinding",
+      "description": "Missing evidence checklist item, contradiction flag, or synthetic transaction hop.",
+      "type": "object",
+      "properties": {
+        "findingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["missing_evidence", "contradiction", "transaction_hop"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1500 },
+        "severity": { "type": "string", "enum": ["high", "medium", "low"] },
+        "resolved": { "type": "boolean" },
+        "primaryEvidenceId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "secondaryEvidenceId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "fromAccount": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "toAccount": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "amountInr": { "type": "number" },
+        "referenceId": { "type": "string", "minLength": 0, "maxLength": 100 },
+        "eventDate": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "findingId",
+        "caseId",
+        "ownerId",
+        "kind",
+        "title",
+        "description",
+        "severity",
+        "resolved",
+        "primaryEvidenceId",
+        "secondaryEvidenceId",
+        "fromAccount",
+        "toAccount",
+        "amountInr",
+        "referenceId",
+        "eventDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CaseReport": {
+      "title": "CaseReport",
+      "description": "Citation-grounded investigation report separating facts, hypotheses, and open questions.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "summaryEn": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "summaryTa": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "verifiedFactsText": { "type": "string", "minLength": 0, "maxLength": 6000 },
+        "aiHypothesesText": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "unresolvedQuestionsText": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "citationsCount": { "type": "number" },
+        "uncertaintyNote": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "generatedBy": { "type": "string", "enum": ["gemini_server", "deterministic_template"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reportId",
+        "caseId",
+        "ownerId",
+        "title",
+        "summaryEn",
+        "summaryTa",
+        "verifiedFactsText",
+        "aiHypothesesText",
+        "unresolvedQuestionsText",
+        "citationsCount",
+        "uncertaintyNote",
+        "generatedBy",
+        "createdAt"
+      ]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "Immutable append-only chain-of-custody audit event for a case.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "caseId", "ownerId", "actorId", "action", "targetType", "targetId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII officer profile documents."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII email documents readable only by the owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role documents managed externally."
+    },
+    "/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/InvestigationCase" },
+      "description": "Cybercrime investigation cases scoped strictly to ownerId or admin."
+    },
+    "/cases/{caseId}/evidence/{evidenceId}": {
+      "schema": { "$ref": "#/entities/EvidenceItem" },
+      "description": "Evidence vault items with SHA-256 digests under a parent case."
+    },
+    "/cases/{caseId}/entities/{entityId}": {
+      "schema": { "$ref": "#/entities/ExtractedEntity" },
+      "description": "Normalized forensic entities extracted from case evidence."
+    },
+    "/cases/{caseId}/findings/{findingId}": {
+      "schema": { "$ref": "#/entities/InvestigationFinding" },
+      "description": "Missing evidence checklist items, contradictions, and transaction hops."
+    },
+    "/cases/{caseId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CaseReport" },
+      "description": "Generated citation-grounded investigation reports."
+    },
+    "/cases/{caseId}/auditEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AuditEvent" },
+      "description": "Immutable append-only chain-of-custody audit log."
+    }
+  }
+}

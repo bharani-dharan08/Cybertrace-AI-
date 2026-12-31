@@ -1,0 +1,504 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global hardened helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || request.auth.token.email == 'ashwinsivasamy08@gmail.com'
+      );
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isCaseOwner(caseId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/cases/$(caseId))
+        && (
+          get(/databases/$(database)/documents/cases/$(caseId)).data.ownerId == request.auth.uid
+          || isAdmin()
+        );
+    }
+
+    function isCaseOpenForOwner(caseId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/cases/$(caseId))
+        && (
+          isAdmin()
+          || (
+            get(/databases/$(database)/documents/cases/$(caseId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/cases/$(caseId)).data.status != 'closed'
+          )
+        );
+    }
+
+    // ---------------------------------------------------------
+    // Validation blueprints
+    // ---------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'badgeId', 'unitName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'badgeId', 'unitName', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['investigator', 'analyst', 'reviewer']
+        && data.badgeId is string && data.badgeId.size() <= 32
+        && data.unitName is string && data.unitName.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCase(data) {
+      return data.keys().hasAll([
+          'caseId', 'ownerId', 'caseNumber', 'title', 'category', 'status',
+          'summaryEn', 'summaryTa', 'complaintLanguage', 'isDemo',
+          'evidenceCount', 'entityCount', 'missingEvidenceCount',
+          'contradictionCount', 'totalDisputedAmountInr', 'lastPipelineStage',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'caseId', 'ownerId', 'caseNumber', 'title', 'category', 'status',
+          'summaryEn', 'summaryTa', 'complaintLanguage', 'isDemo',
+          'evidenceCount', 'entityCount', 'missingEvidenceCount',
+          'contradictionCount', 'totalDisputedAmountInr', 'lastPipelineStage',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.caseId)
+        && isValidId(data.ownerId)
+        && data.caseNumber is string && data.caseNumber.size() >= 3 && data.caseNumber.size() <= 40
+        && data.caseNumber.matches('^[A-Z0-9\\-/]+$')
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.category in ['upi_phishing', 'job_scam', 'account_takeover', 'investment_fraud', 'sim_swap', 'other']
+        && data.status in ['intake', 'analyzing', 'review', 'closed']
+        && data.summaryEn is string && data.summaryEn.size() <= 4000
+        && data.summaryTa is string && data.summaryTa.size() <= 4000
+        && data.complaintLanguage in ['en', 'ta', 'mixed']
+        && data.isDemo is bool
+        && data.evidenceCount is number && data.evidenceCount >= 0 && data.evidenceCount <= 1000
+        && data.entityCount is number && data.entityCount >= 0 && data.entityCount <= 10000
+        && data.missingEvidenceCount is number && data.missingEvidenceCount >= 0 && data.missingEvidenceCount <= 500
+        && data.contradictionCount is number && data.contradictionCount >= 0 && data.contradictionCount <= 500
+        && data.totalDisputedAmountInr is number && data.totalDisputedAmountInr >= 0 && data.totalDisputedAmountInr <= 10000000000
+        && data.lastPipelineStage in ['none', 'extract', 'normalize', 'correlate', 'verify', 'report']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvidence(data) {
+      return data.keys().hasAll([
+          'evidenceId', 'caseId', 'ownerId', 'label', 'fileName', 'mimeType',
+          'sizeBytes', 'sha256Hash', 'sourceType', 'integrityStatus',
+          'extractedText', 'uploadedBy', 'eventDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'evidenceId', 'caseId', 'ownerId', 'label', 'fileName', 'mimeType',
+          'sizeBytes', 'sha256Hash', 'sourceType', 'integrityStatus',
+          'extractedText', 'uploadedBy', 'eventDate', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.evidenceId)
+        && isValidId(data.caseId)
+        && isValidId(data.ownerId)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 20000000
+        && data.sha256Hash is string && data.sha256Hash.size() == 64 && data.sha256Hash.matches('^[a-f0-9]{64}$')
+        && data.sourceType in ['pasted_text', 'txt_upload', 'csv_upload', 'pdf_upload', 'bank_statement', 'chat_log']
+        && data.integrityStatus in ['verified', 'pending', 'mismatch']
+        && data.extractedText is string && data.extractedText.size() <= 12000
+        && data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128
+        && data.eventDate is string && data.eventDate.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEntity(data) {
+      return data.keys().hasAll([
+          'entityId', 'caseId', 'ownerId', 'type', 'rawValue', 'normalizedValue',
+          'sourceEvidenceId', 'contextSnippet', 'status', 'eventTimestamp', 'amountInr', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'entityId', 'caseId', 'ownerId', 'type', 'rawValue', 'normalizedValue',
+          'sourceEvidenceId', 'contextSnippet', 'status', 'eventTimestamp', 'amountInr', 'createdAt'
+        ])
+        && isValidId(data.entityId)
+        && isValidId(data.caseId)
+        && isValidId(data.ownerId)
+        && data.type in ['phone', 'email', 'url', 'transaction', 'date', 'amount', 'account', 'person_alias']
+        && data.rawValue is string && data.rawValue.size() >= 1 && data.rawValue.size() <= 240
+        && data.normalizedValue is string && data.normalizedValue.size() >= 1 && data.normalizedValue.size() <= 240
+        && isValidId(data.sourceEvidenceId)
+        && data.contextSnippet is string && data.contextSnippet.size() <= 260
+        && data.status in ['verified', 'extracted', 'flagged']
+        && data.eventTimestamp is string && data.eventTimestamp.size() <= 40
+        && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 10000000000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFinding(data) {
+      return data.keys().hasAll([
+          'findingId', 'caseId', 'ownerId', 'kind', 'title', 'description',
+          'severity', 'resolved', 'primaryEvidenceId', 'secondaryEvidenceId',
+          'fromAccount', 'toAccount', 'amountInr', 'referenceId', 'eventDate',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'findingId', 'caseId', 'ownerId', 'kind', 'title', 'description',
+          'severity', 'resolved', 'primaryEvidenceId', 'secondaryEvidenceId',
+          'fromAccount', 'toAccount', 'amountInr', 'referenceId', 'eventDate',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.findingId)
+        && isValidId(data.caseId)
+        && isValidId(data.ownerId)
+        && data.kind in ['missing_evidence', 'contradiction', 'transaction_hop']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 1500
+        && data.severity in ['high', 'medium', 'low']
+        && data.resolved is bool
+        && data.primaryEvidenceId is string && data.primaryEvidenceId.size() <= 128
+        && data.secondaryEvidenceId is string && data.secondaryEvidenceId.size() <= 128
+        && data.fromAccount is string && data.fromAccount.size() <= 120
+        && data.toAccount is string && data.toAccount.size() <= 120
+        && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 10000000000
+        && data.referenceId is string && data.referenceId.size() <= 100
+        && data.eventDate is string && data.eventDate.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'reportId', 'caseId', 'ownerId', 'title', 'summaryEn', 'summaryTa',
+          'verifiedFactsText', 'aiHypothesesText', 'unresolvedQuestionsText',
+          'citationsCount', 'uncertaintyNote', 'generatedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'reportId', 'caseId', 'ownerId', 'title', 'summaryEn', 'summaryTa',
+          'verifiedFactsText', 'aiHypothesesText', 'unresolvedQuestionsText',
+          'citationsCount', 'uncertaintyNote', 'generatedBy', 'createdAt'
+        ])
+        && isValidId(data.reportId)
+        && isValidId(data.caseId)
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.summaryEn is string && data.summaryEn.size() <= 4000
+        && data.summaryTa is string && data.summaryTa.size() <= 4000
+        && data.verifiedFactsText is string && data.verifiedFactsText.size() <= 6000
+        && data.aiHypothesesText is string && data.aiHypothesesText.size() <= 4000
+        && data.unresolvedQuestionsText is string && data.unresolvedQuestionsText.size() <= 4000
+        && data.citationsCount is number && data.citationsCount >= 0 && data.citationsCount <= 500
+        && data.uncertaintyNote is string && data.uncertaintyNote.size() <= 1000
+        && data.generatedBy in ['gemini_server', 'deterministic_template']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditEvent(data) {
+      return data.keys().hasAll([
+          'eventId', 'caseId', 'ownerId', 'actorId', 'action',
+          'targetType', 'targetId', 'details', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'caseId', 'ownerId', 'actorId', 'action',
+          'targetType', 'targetId', 'details', 'createdAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidId(data.caseId)
+        && isValidId(data.ownerId)
+        && isValidId(data.actorId)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 60
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.details is string && data.details.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCopilotMessage(data) {
+      return data.keys().hasAll([
+          'messageId', 'caseId', 'ownerId', 'role', 'queryText',
+          'language', 'mode', 'answerJson', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'messageId', 'caseId', 'ownerId', 'role', 'queryText',
+          'language', 'mode', 'answerJson', 'createdAt'
+        ])
+        && isValidId(data.messageId)
+        && isValidId(data.caseId)
+        && isValidId(data.ownerId)
+        && data.role in ['investigator', 'copilot']
+        && data.queryText is string && data.queryText.size() >= 1 && data.queryText.size() <= 1200
+        && data.language in ['en', 'ta', 'mixed']
+        && data.mode in ['gemini_server', 'deterministic_lookup', 'user']
+        && data.answerJson is string && data.answerJson.size() <= 14000
+        && data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Admins registry (read-only to clients)
+    // ---------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Users (PII isolated to /private subcollection)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && incoming().uid == existing().uid
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'badgeId', 'unitName', 'role', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && incoming().uid == existing().uid
+          && (isOwner(userId) || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Cases and forensic subcollections
+    // ---------------------------------------------------------
+    match /cases/{caseId} {
+      allow get: if isValidId(caseId) && isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(caseId)
+        && isValidCase(incoming())
+        && incoming().caseId == caseId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(caseId)
+        && isValidCase(incoming())
+        && incoming().caseId == existing().caseId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status != 'closed'
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'summaryEn', 'summaryTa', 'complaintLanguage', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastPipelineStage', 'evidenceCount', 'entityCount', 'missingEvidenceCount', 'contradictionCount', 'totalDisputedAmountInr', 'summaryEn', 'summaryTa', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(caseId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /evidence/{evidenceId} {
+        allow get: if isValidId(caseId) && isValidId(evidenceId) && isCaseOwner(caseId);
+        allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(evidenceId)
+          && isValidEvidence(incoming())
+          && incoming().evidenceId == evidenceId
+          && incoming().caseId == caseId
+          && incoming().ownerId == request.auth.uid
+          && incoming().uploadedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isCaseOpenForOwner(caseId);
+        allow update: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(evidenceId)
+          && isValidEvidence(incoming())
+          && incoming().evidenceId == existing().evidenceId
+          && incoming().caseId == existing().caseId
+          && incoming().ownerId == existing().ownerId
+          && incoming().sha256Hash == existing().sha256Hash
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isCaseOpenForOwner(caseId)
+          && (
+            isAdmin()
+            || incoming().diff(existing()).affectedKeys().hasOnly(['integrityStatus', 'label', 'eventDate', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(caseId) && isValidId(evidenceId) && isCaseOpenForOwner(caseId);
+      }
+
+      match /entities/{entityId} {
+        allow get: if isValidId(caseId) && isValidId(entityId) && isCaseOwner(caseId);
+        allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(entityId)
+          && isValidEntity(incoming())
+          && incoming().entityId == entityId
+          && incoming().caseId == caseId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isCaseOpenForOwner(caseId);
+        allow update: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(entityId)
+          && isValidEntity(incoming())
+          && incoming().entityId == existing().entityId
+          && incoming().caseId == existing().caseId
+          && incoming().ownerId == existing().ownerId
+          && incoming().sourceEvidenceId == existing().sourceEvidenceId
+          && incoming().createdAt == existing().createdAt
+          && isCaseOpenForOwner(caseId)
+          && (
+            isAdmin()
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'normalizedValue', 'eventTimestamp', 'amountInr'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(caseId) && isValidId(entityId) && isCaseOpenForOwner(caseId);
+      }
+
+      match /findings/{findingId} {
+        allow get: if isValidId(caseId) && isValidId(findingId) && isCaseOwner(caseId);
+        allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(findingId)
+          && isValidFinding(incoming())
+          && incoming().findingId == findingId
+          && incoming().caseId == caseId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isCaseOpenForOwner(caseId);
+        allow update: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(findingId)
+          && isValidFinding(incoming())
+          && incoming().findingId == existing().findingId
+          && incoming().caseId == existing().caseId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isCaseOpenForOwner(caseId)
+          && (
+            isAdmin()
+            || incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'description', 'severity', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(caseId) && isValidId(findingId) && isCaseOpenForOwner(caseId);
+      }
+
+      match /reports/{reportId} {
+        allow get: if isValidId(caseId) && isValidId(reportId) && isCaseOwner(caseId);
+        allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(reportId)
+          && isValidReport(incoming())
+          && incoming().reportId == reportId
+          && incoming().caseId == caseId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isCaseOpenForOwner(caseId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(caseId) && isValidId(reportId) && isCaseOpenForOwner(caseId);
+      }
+
+      match /auditEvents/{eventId} {
+        allow get: if isValidId(caseId) && isValidId(eventId) && isCaseOwner(caseId);
+        allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(eventId)
+          && isValidAuditEvent(incoming())
+          && incoming().eventId == eventId
+          && incoming().caseId == caseId
+          && incoming().ownerId == request.auth.uid
+          && incoming().actorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isCaseOwner(caseId);
+        allow update, delete: if false;
+      }
+
+      match /copilotMessages/{messageId} {
+        allow get: if isValidId(caseId) && isValidId(messageId) && isCaseOwner(caseId);
+        allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(caseId)
+          && isValidId(messageId)
+          && isValidCopilotMessage(incoming())
+          && incoming().messageId == messageId
+          && incoming().caseId == caseId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isCaseOpenForOwner(caseId);
+        allow update: if false;
+        allow delete: if isValidId(caseId) && isValidId(messageId) && isCaseOpenForOwner(caseId);
+      }
+    }
+  }
+}
